@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Fake Hacker Terminal</title>
+  <style>
+    :root{--bg:#000;--green:#36ff36;--dim:#1f3b1f}
+    html,body{height:100%;margin:0;background:var(--bg);color:var(--green);font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, "Roboto Mono", "Courier New", monospace}
+    .wrap{height:100%;display:flex;align-items:flex-start;justify-content:center;padding:28px}
+    .terminal{width:100%;max-width:1100px;height:80vh;background:linear-gradient(180deg, rgba(0,0,0,0.85), rgba(0,0,0,0.97));border-radius:8px;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,0.6);overflow:auto}
+    .topbar{height:18px;display:flex;gap:8px;margin-bottom:12px;align-items:center}
+    .dot{width:12px;height:12px;border-radius:50%}
+    .dot.red{background:#ff5f56}
+    .dot.yellow{background:#ffbd2e}
+    .dot.green{background:#27c93f}
+    .screen{background:transparent;white-space:pre-wrap;line-height:1.35;font-size:15px}
+    .cursor{display:inline-block;width:9px;height:18px;background:var(--green);vertical-align:bottom;margin-left:4px;animation:blink 1s steps(1) infinite}
+    @keyframes blink{50%{opacity:0}}
+    .dim{color:var(--dim)}
+    .progress{display:inline-block;border:1px solid var(--dim);padding:2px 6px;border-radius:4px}
+    .small{font-size:13px}
+    .hint{position:fixed;left:18px;bottom:18px;color:#8cff8c;opacity:0.9;font-size:13px}
+    .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+    .center-msg{background:rgba(0,0,0,0.6);padding:12px 18px;border-radius:6px;border:1px solid #163016}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="terminal" id="terminal" tabindex="0" aria-label="Fake hacker terminal">
+      <div class="topbar"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+      <div class="screen" id="screen">
+        <div class="dim">Press any key to begin...</div>
+        <span class="cursor" id="idle-cursor"></span>
+      </div>
+    </div>
+  </div>
+  <div class="hint">Tip: Press any key to start • Press R to restart</div>
+
+  <script>
+    // Simple fake "hacker" terminal animation - safe and purely aesthetic.
+    (function(){
+      const terminal = document.getElementById('terminal');
+      const screen = document.getElementById('screen');
+      const idleCursor = document.getElementById('idle-cursor');
+      let started = false;
+      let typingTimer = null;
+      const seed = Date.now();
+
+      // fake lines to type (you can edit these)
+      const sequence = [
+        {type:'cmd', text:'connecting to 192.168.0.1...'},
+        {type:'wait', ms:600},
+        {type:'out', text:'> handshake: OK'},
+        {type:'cmd', text:'authenticating as root...'},
+        {type:'wait', ms:800},
+        {type:'out', text:'> token: 3f6a-7b2c-11ff'},
+        {type:'cmd', text:'enumerating hosts...'},
+        {type:'out', text:'> hosts found: 12'},
+        {type:'cmd', text:'brute-force: initiating (simulated)...'},
+        {type:'progress', total:100, speed:8},
+        {type:'out', text:'> extraction complete: 4.2GB'},
+        {type:'cmd', text:'deploying payload (dry-run)...'},
+        {type:'wait', ms:500},
+        {type:'out', text:'> status: SUCCESS (simulated)'},
+        {type:'banner', text:'ACCESS GRANTED'},
+        {type:'final', text:'Press R to restart or any key to replay.'}
+      ];
+
+      function rnd(max){
+        return Math.floor(Math.abs(Math.sin(seed + Math.random()) * 100000)) % max;
+      }
+
+      function appendLine(html){
+        const el = document.createElement('div');
+        el.innerHTML = html;
+        screen.insertBefore(el, idleCursor);
+        terminal.scrollTop = terminal.scrollHeight;
+      }
+
+      function typeText(text, speed=18){
+        return new Promise(resolve => {
+          let i=0;
+          const span = document.createElement('span');
+          screen.insertBefore(span, idleCursor);
+          terminal.scrollTop = terminal.scrollHeight;
+          const t = setInterval(()=>{
+            span.textContent += text[i++]==='\t'? '    ' : text[i-1];
+            terminal.scrollTop = terminal.scrollHeight;
+            if(i>=text.length){ clearInterval(t); setTimeout(resolve, 60); }
+          }, speed);
+        });
+      }
+
+      function runProgress(total, speed){
+        return new Promise(resolve => {
+          const container = document.createElement('div');
+          container.className='small';
+          screen.insertBefore(container, idleCursor);
+          let val=0;
+          const bar = document.createElement('span');
+          bar.className='progress';
+          bar.textContent = '[                    ] 0%';
+          container.appendChild(bar);
+          const id = setInterval(()=>{
+            val += Math.ceil(Math.random()*speed);
+            if(val>total) val=total;
+            const pct = Math.min(100, Math.floor((val/total)*100));
+            const blocks = Math.floor((pct/100)*20);
+            const barStr = '[' + '█'.repeat(blocks) + ' '.repeat(20-blocks) + '] ' + pct + '%';
+            bar.textContent = barStr;
+            terminal.scrollTop = terminal.scrollHeight;
+            if(val>=total){ clearInterval(id); setTimeout(resolve, 400); }
+          }, 70);
+        });
+      }
+
+      async function playSequence(){
+        for(const item of sequence){
+          if(item.type==='cmd'){
+            await typeText(item.text + '\n', 22);
+          } else if(item.type==='out'){
+            appendLine('<span class="dim">' + item.text + '</span>');
+            await new Promise(r=>setTimeout(r, 260));
+          } else if(item.type==='wait'){
+            await new Promise(r=>setTimeout(r, item.ms));
+          } else if(item.type==='progress'){
+            await runProgress(item.total, item.speed);
+          } else if(item.type==='banner'){
+            appendLine('<div style="margin-top:8px;font-weight:700;font-size:18px">' + item.text + '</div>');
+            await new Promise(r=>setTimeout(r, 600));
+          } else if(item.type==='final'){
+            appendLine('<div class="dim">' + item.text + '</div>');
+          }
+        }
+      }
+
+      function start(){
+        if(started) return;
+        started = true;
+        idleCursor.style.display='none';
+        // clear the initial message (but keep small history)
+        screen.innerHTML = '';
+        screen.appendChild(idleCursor);
+        // randomize small bit
+        appendLine('<div class="dim">initializing session...</div>');
+        setTimeout(()=>{
+          playSequence().then(()=>{
+            // finished - show a faint prompt
+            appendLine('<div class="dim">session ended — replay with any key or press R to restart</div>');
+          });
+        }, 400);
+      }
+
+      function restart(){
+        started = false;
+        screen.innerHTML = '<div class="dim">Press any key to begin...</div>';
+        screen.appendChild(idleCursor);
+        idleCursor.style.display='inline-block';
+        terminal.focus();
+      }
+
+      // catch keys
+      document.addEventListener('keydown', (e)=>{
+        // R to restart
+        if(e.key && e.key.toLowerCase()==='r'){
+          restart();
+          e.preventDefault();
+          return;
+        }
+        if(!started){ start(); }
+      });
+
+      // make terminal focusable and focused
+      terminal.addEventListener('click', ()=> terminal.focus());
+      terminal.focus();
+
+      // accessibility: allow replay on click when finished
+      screen.addEventListener('click', ()=>{
+        if(!started) start();
+      });
+
+      // prevent accidental selection
+      document.addEventListener('selectstart', (e)=>{ if(e.target.closest('.terminal')) e.preventDefault(); });
+
+    })();
+  </script>
+</body>
+</html>
